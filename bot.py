@@ -35,13 +35,29 @@ CATALOG = {
 }
 # ============================================
 
+UPSTASH_URL = os.environ.get("UPSTASH_REDIS_REST_URL", "")
+UPSTASH_TOKEN = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "")
+
+def _redis(command):
+    r = requests.post(UPSTASH_URL,
+                      headers={"Authorization": "Bearer " + UPSTASH_TOKEN},
+                      json=command, timeout=10)
+    r.raise_for_status()
+    return r.json().get("result")
+
 def load_json(path, default):
+    if UPSTASH_URL:
+        val = _redis(["GET", os.path.basename(path)])
+        return json.loads(val) if val else default
     if os.path.exists(path):
         with open(path) as f:
             return json.load(f)
     return default
 
 def save_json(path, data):
+    if UPSTASH_URL:
+        _redis(["SET", os.path.basename(path), json.dumps(data)])
+        return
     with open(path, "w") as f:
         json.dump(data, f, indent=2)
 
