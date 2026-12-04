@@ -77,7 +77,26 @@ def place_order(customer_name, address, items, phone):
     total, lines = 0, []
     for it in items:
         name = it["name"].lower().strip()
-        qty = int(it["quantity"])
+        raw_qty = it.get("quantity")
+
+        if raw_qty is None or isinstance(raw_qty, bool):
+            return f"ERROR: Invalid quantity for item '{it['name']}'."
+
+        if isinstance(raw_qty, int):
+            qty = raw_qty
+        elif isinstance(raw_qty, str):
+            qty_str = raw_qty.strip()
+
+            if not qty_str.isdecimal():
+                return f"ERROR: Invalid quantity for item '{it['name']}'."
+
+            qty = int(qty_str)
+        else:
+            return f"ERROR: Invalid quantity for item '{it['name']}'."
+
+        if qty <= 0:
+            return f"ERROR: Quantity must be positive for item '{it['name']}'."
+
         if name not in CATALOG:
             return f"ERROR: '{it['name']}' is not on the menu. Use get_menu to check."
         cost = CATALOG[name]["price"] * qty
