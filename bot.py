@@ -73,26 +73,84 @@ def get_menu():
     lines = [f"{n.title()}: ₦{v['price']} per {v['unit']}" for n, v in CATALOG.items()]
     return "\n".join(lines) + f"\nDelivery fee: ₦{BUSINESS['delivery_fee']}"
 
+def validate_quantity(raw_qty):
+
+    if raw_qty is None or isinstance(raw_qty, bool):
+        return False
+
+    if isinstance(raw_qty, int):
+        qty = raw_qty
+
+    elif isinstance(raw_qty, str):
+        raw_qty = raw_qty.strip()
+
+        if raw_qty.isdecimal():
+            qty = int(raw_qty)
+        else:
+            return False
+
+    else:
+        return False
+
+    return qty > 0
+
+
 def place_order(customer_name, address, items, phone):
     total, lines = 0, []
+
     for it in items:
         name = it["name"].lower().strip()
-        qty = int(it["quantity"])
+
+        # Validate quantity
+        raw_qty = it.get("quantity")
+
+        if not validate_quantity(raw_qty):
+            return (
+                f"ERROR: Quantity for '{it['name']}' "
+                "must be a positive integer."
+            )
+
+        # Convert validated quantity
+        qty = int(raw_qty.strip()) if isinstance(raw_qty, str) else raw_qty
+
         if name not in CATALOG:
             return f"ERROR: '{it['name']}' is not on the menu. Use get_menu to check."
+
         cost = CATALOG[name]["price"] * qty
         total += cost
         lines.append(f"{qty} x {name.title()} = ₦{cost}")
+
     total += BUSINESS["delivery_fee"]
+
     orders = load_json(ORDERS_FILE, [])
-    orders.append({"time": datetime.now().isoformat(timespec="seconds"),
-                   "phone": phone, "name": customer_name, "address": address,
-                   "items": lines, "total": total, "status": "waiting for payment"})
+    orders.append({
+        "time": datetime.now().isoformat(timespec="seconds"),
+        "phone": phone,
+        "name": customer_name,
+        "address": address,
+        "items": lines,
+        "total": total,
+        "status": "waiting for payment"
+    })
+
     save_json(ORDERS_FILE, orders)
+
     n = len(orders)
-    result = "ORDER SAVED.\n" + "\n".join(lines) + f"\nDelivery: ₦{BUSINESS['delivery_fee']}\nTOTAL: ₦{total}"
-    notify_owner(f"🛒 NEW ORDER #{n}\nName: {customer_name}\nAddress: {address}\n{result}\nCustomer ID: {phone}\n\nWhen paid, send: /paid {n}")
+
+    result = (
+        "ORDER SAVED.\n"
+        + "\n".join(lines)
+        + f"\nDelivery: ₦{BUSINESS['delivery_fee']}\nTOTAL: ₦{total}"
+    )
+
+    notify_owner(
+        f"🛒 NEW ORDER #{n}\nName: {customer_name}\n"
+        f"Address: {address}\n{result}\nCustomer ID: {phone}\n\n"
+        f"When paid, send: /paid {n}"
+    )
+
     return result
+
 
 def call_owner(reason, phone):
     alerts = load_json(ALERTS_FILE, [])
