@@ -22,7 +22,7 @@ def load_json(path, default):
     return list(saved_orders)
 
 def save_json(path, data):
-    saved_orders.extend(data[len(saved_orders):])
+    saved_orders[:] = data
 
 def notify_owner(message):
     notifications.append(message)
@@ -86,3 +86,92 @@ def test_invalid_quantities(quantity):
     assert result.startswith("ERROR:")
     assert len(saved_orders) == 0
     assert len(notifications) == 0
+
+
+def test_order_total_and_saved_details():
+    saved_orders.clear()
+    notifications.clear()
+
+    result = place_order(
+        "Test Customer",
+        "Test Address",
+        [{"name": "rice", "quantity": 2}],
+        "08000000000"
+    )
+
+    assert result.startswith("ORDER SAVED.")
+    assert len(saved_orders) == 1
+
+    order = saved_orders[0]
+
+    assert order["name"] == "Test Customer"
+    assert order["address"] == "Test Address"
+    assert order["phone"] == "08000000000"
+    assert order["items"] == ["2 x Rice = ₦2000"]
+    assert order["total"] == 2500
+    assert order["status"] == "waiting for payment"
+
+
+def test_multiple_item_order_total():
+    saved_orders.clear()
+    notifications.clear()
+
+    result = place_order(
+        "Test Customer",
+        "Test Address",
+        [
+            {"name": "rice", "quantity": 2},
+            {"name": "beans", "quantity": 3}
+        ],
+        "08000000000"
+    )
+
+    assert result.startswith("ORDER SAVED.")
+    assert len(saved_orders) == 1
+
+    order = saved_orders[0]
+
+    assert order["items"] == [
+        "2 x Rice = ₦2000",
+        "3 x Beans = ₦2400"
+    ]
+    assert order["total"] == 4900
+
+
+def test_unknown_product_is_rejected():
+    saved_orders.clear()
+    notifications.clear()
+
+    result = place_order(
+        "Test Customer",
+        "Test Address",
+        [{"name": "unknown_product", "quantity": 1}],
+        "08000000000"
+    )
+
+    assert result.startswith("ERROR:")
+    assert len(saved_orders) == 0
+    assert len(notifications) == 0
+
+
+def test_owner_notification_content():
+    saved_orders.clear()
+    notifications.clear()
+
+    place_order(
+        "Test Customer",
+        "Test Address",
+        [{"name": "rice", "quantity": 2}],
+        "08000000000"
+    )
+
+    assert len(notifications) == 1
+
+    message = notifications[0]
+
+    assert "NEW ORDER #1" in message
+    assert "Test Customer" in message
+    assert "Test Address" in message
+    assert "TOTAL: ₦2500" in message
+    assert "Customer ID: 08000000000" in message
+
